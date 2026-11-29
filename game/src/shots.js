@@ -1,78 +1,141 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one starts a fresh world from the seed
-// and plays the real rules forward: the digger walks, digs a shaft down toward the nearest gems and
-// builds a few blocks (the sand falls, as the twist says), so the same seed always gives the same frame.
-import { GEM, LAVA, STEP } from './config.js';
-import { MODE_PLAY, MODE_TITLE } from './game.js';
+// The screenshot scenes behind ?shot=start|play|build|lost. Each one starts from a fresh mesa, then
+// sets up the moment with the game's own cells and rules — a sealed shaft under a risen tide, a salt
+// wall giving way beside a dry room, a drowned mesa — so every screenshot is a real render of the game.
+import { AIR, BASALT, CHALK, PEAT, SALT, SHARD } from './config.js';
+import { MODE_LOST, MODE_PLAY, MODE_TITLE } from './game.js';
 
-/** Hold the controls for `seconds` of play. */
-function play(game, seconds, controls) {
-  for (let t = 0; t < seconds; t += STEP) game.step(STEP, { move: 0, jump: false, slot: -1, dig: false, place: false, mouse: { x: 0, y: 0 }, ...controls });
+const MID_X = 640;
+const MID_Y = 360;
+
+function carve(world, x0, x1, y0, y1) {
+  for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (world.inside(x, y)) world.set(x, y, AIR);
 }
 
-/** Dig straight down under the digger (both columns its body stands on) `depth` tiles, a tile at a time, falling as it goes. */
-function digDown(game, depth) {
-  for (let i = 0; i < depth; i += 1) {
-    const b = game.player.body;
-    const y = Math.floor(b.y + 1.75);
-    game.digAt(Math.floor(b.x), y);
-    game.digAt(Math.floor(b.x + 0.74), y);
-    play(game, 0.3, {});
-  }
+function put(world, x, y, id) {
+  if (world.inside(x, y)) world.set(x, y, id);
 }
 
-/** Dig the cells beside the digger, `steps` columns toward `side` (-1 or 1), walking into the gap. */
-function tunnel(game, side, steps) {
-  for (let i = 0; i < steps; i += 1) {
-    const b = game.player.body;
-    const x = Math.floor(b.x + 0.35) + side;
-    const y = Math.floor(b.y + 1.2);
-    game.digAt(x, y);
-    game.digAt(x, y - 1);
-    play(game, 0.1, { move: side });
-  }
+/** Move one still-buried shard into view, so a scene shows the glow it is about. */
+function placeShard(world, x, y) {
+  const shard = world.state.shards[0];
+  if (shard === undefined) return;
+  put(world, shard.x, shard.y, CHALK);
+  shard.x = x;
+  shard.y = y;
+  put(world, x, y, SHARD);
 }
 
-/**
- * Set `game` to the named scene (start, play or end; any other name is start), returning the best time
- * the screen shows.
- */
+/** The title frame: the mesa half-drowned, the spire and its Lamp still above the water. */
+function stageStart(game) {
+  game.run.mode = MODE_TITLE;
+  game.sea.state.row = 32;
+  game.sea.state.rises = 14;
+  game.sea.state.timer = 5.4;
+  game.sea.flood();
+  game.centerOn(56, 30);
+  return { best: 0, mouse: { x: MID_X, y: MID_Y, inside: false } };
+}
+
+/** Play frame: a sealed shaft under the risen tide, the climber dry in the chamber beneath it. */
+function stagePlay(game) {
+  const { world, sea, player, run } = game;
+  run.mode = MODE_PLAY;
+  sea.state.row = 33;
+  sea.state.rises = 13;
+  sea.state.timer = 3.1;
+  sea.flood();
+
+  const top = world.rimAt(61);
+  carve(world, 61, 61, top, top + 11);
+  carve(world, 58, 66, top + 6, top + 11);
+  put(world, 61, top, CHALK); // the plug that keeps the shaft dry
+  // A stair the climber built in the chamber.
+  for (let i = 0; i < 3; i += 1) put(world, 59 + i, top + 11 - i, i % 2 === 0 ? PEAT : CHALK);
+  put(world, 65, top + 7, BASALT);
+  placeShard(world, 65, top + 9);
+  player.spawn(62, top + 12);
+  Object.assign(run, {
+    time: 74,
+    shards: 3,
+    score: 300,
+    carried: { [PEAT]: 7, [CHALK]: 4, [BASALT]: 1, [SALT]: 3 },
+    slot: 1,
+    dug: 46,
+    placed: 19,
+    message: 'Sealed shaft holds',
+    messageTime: 3,
+  });
+  game.centerOn(61, top + 5);
+  return { best: 1240, mouse: { x: MID_X + 26, y: MID_Y - 40, inside: true } };
+}
+
+/** Build frame: the sea fills a chamber, a salt wall trembles, and the dry room behind it holds. */
+function stageBuild(game) {
+  const { world, sea, player, run } = game;
+  run.mode = MODE_PLAY;
+  carve(world, 26, 43, 43, 50);
+  carve(world, 0, 26, 45, 46);
+  // A chalk wall with a salt panel: the salt is already wet and visibly giving way.
+  for (let y = 43; y <= 50; y += 1) put(world, 37, y, y >= 47 && y <= 49 ? SALT : CHALK);
+  // What the climber built in the dry room: a stair and a buttress.
+  put(world, 41, 50, PEAT);
+  put(world, 42, 49, PEAT);
+  put(world, 43, 48, CHALK);
+  put(world, 42, 50, BASALT);
+  put(world, 40, 50, PEAT);
+  sea.state.row = 41;
+  sea.state.rises = 17;
+  sea.state.timer = 4.4;
+  sea.flood();
+  for (let y = 47; y <= 49; y += 1) world.state.saltTimers.set(y * world.width + 37, 1.65);
+  placeShard(world, 34, 50);
+  player.spawn(39, 51);
+  Object.assign(run, {
+    time: 118,
+    shards: 5,
+    score: 500,
+    carried: { [PEAT]: 3, [CHALK]: 6, [BASALT]: 2, [SALT]: 0 },
+    slot: 1,
+    dug: 88,
+    placed: 37,
+    breath: 5.4,
+    message: 'Salt gives way — use chalk',
+    messageTime: 4,
+  });
+  game.centerOn(36, 45);
+  return { best: 1240, mouse: { x: MID_X - 60, y: MID_Y + 40, inside: true } };
+}
+
+/** Lost frame: the tide has taken the climber, the mesa drowned up to the Lamp's stair. */
+function stageLost(game) {
+  const { sea, player, run } = game;
+  sea.state.row = 27;
+  sea.state.rises = 19;
+  sea.state.timer = 2;
+  sea.flood();
+  player.spawn(54, 28);
+  player.body.submerged = true;
+  Object.assign(run, {
+    mode: MODE_LOST,
+    died: 'The tide took you',
+    time: 96,
+    shards: 5,
+    score: 500,
+    carried: { [PEAT]: 2, [CHALK]: 1, [BASALT]: 0, [SALT]: 0 },
+    dug: 63,
+    placed: 24,
+    breath: 0,
+    message: 'The tide took you',
+  });
+  game.centerOn(56, 27);
+  return { best: 1240, mouse: { x: MID_X, y: MID_Y, inside: false } };
+}
+
+/** Stage `name` (start, play, build or lost; anything else is start); returns the best score and aim. */
 export function stageShot(name, game) {
   game.reset();
-  if (name !== 'play' && name !== 'end') {
-    game.run.mode = MODE_TITLE;
-    return 0;
-  }
-  game.run.mode = MODE_PLAY;
-  play(game, 0.5, {});
-  // Walk to the column above the shallowest gem and dig down to its row, then tunnel to it.
-  const b = game.player.body;
-  const gems = game.world.state.gems.slice().sort((p, q) => p[1] - q[1] || Math.abs(p[0] - b.x) - Math.abs(q[0] - b.x));
-  const [gx, gy] = gems[0];
-  const side = gx > b.x ? 1 : -1;
-  for (let i = 0; i < 400 && Math.floor(game.player.body.x + 0.35) !== gx - side * 3; i += 1) play(game, 0.05, { move: side, jump: true });
-  play(game, 0.6, {});
-  digDown(game, Math.max(0, gy - Math.floor(game.player.body.y + 1.7) + 1));
-  tunnel(game, side, 4);
-  if (game.world.get(gx, gy) === GEM) game.digAt(gx, gy);
-  // Build a short stair back up: dirt, then sand on it, which holds; sand placed over the gap would drop.
-  game.run.slot = 0;
-  const px = Math.floor(game.player.body.x + 0.35) - side;
-  const py = Math.floor(game.player.body.y);
-  game.placeAt(px, py);
-  game.run.slot = 1;
-  game.placeAt(px, py - 1);
-  play(game, 1.2, {});
-  game.run.time += 71;
-  game.run.message = `Gem ${game.run.gems} of 6`;
-  if (name === 'end') {
-    // Head for the nearest lava pool and dig down into it, as a greedy digger does: the run ends in the lava.
-    let lavaX = -1;
-    for (let x = 0; x < game.world.width; x += 1) if (game.world.get(x, game.world.height - 3) === LAVA && (lavaX < 0 || Math.abs(x - game.player.body.x) < Math.abs(lavaX - game.player.body.x))) lavaX = x;
-    const way = lavaX > game.player.body.x ? 1 : -1;
-    for (let i = 0; i < 60 && (lavaX + 0.5 - (game.player.body.x + 0.375)) * way > 0.5; i += 1) tunnel(game, way, 1);
-    for (let i = 0; i < 60 && game.run.mode === MODE_PLAY; i += 1) digDown(game, 1);
-    game.run.time += 40;
-  }
-  return 0;
+  if (name === 'play') return stagePlay(game);
+  if (name === 'build') return stageBuild(game);
+  if (name === 'lost') return stageLost(game);
+  return stageStart(game);
 }
-
