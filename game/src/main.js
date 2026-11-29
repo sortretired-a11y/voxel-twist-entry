@@ -19,6 +19,7 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 
 const canvas = document.getElementById('game');
 const game = createGame(createRandom(seed));
+window.__tidehollow = game; // handy for the maker's own play-testing and screenshot staging
 const renderer = createRenderer(canvas);
 const effects = createEffects();
 const sound = createSound();

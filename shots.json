@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=7" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=7" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=7" }
+  { "name": "1-cover.jpg", "query": "?shot=play&seed=7", "shows": "the flooded mesa, the sealed shaft and its dry chamber, the HUD" },
+  { "name": "2-title.jpg", "query": "?shot=start&seed=7", "shows": "the title screen, the half-drowned mesa and the Lamp" },
+  { "name": "3-build.jpg", "query": "?shot=build&seed=7", "shows": "blocks broken and placed, the sea in a chamber, salt giving way" },
+  { "name": "4-lost.jpg", "query": "?shot=end&seed=7", "shows": "the way to lose: the tide took the climber" }
 ]

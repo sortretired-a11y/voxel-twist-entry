@@ -233,19 +233,53 @@ export function createRenderer(canvas) {
   }
 
   function drawWater(game, time) {
-    const { sea, camera, player } = game;
-    const base = Math.max(0, sea.row * TILE - camera.y);
-    const deep = g.createLinearGradient(0, base, 0, VIEW.height);
-    deep.addColorStop(0, 'rgba(36, 108, 122, 0.55)');
-    deep.addColorStop(0.4, 'rgba(14, 62, 82, 0.62)');
-    deep.addColorStop(1, 'rgba(6, 26, 40, 0.72)');
-    g.fillStyle = deep;
-    g.fillRect(0, base, VIEW.width, VIEW.height - base);
-
+    const { sea, world, camera, player } = game;
     const x0 = Math.max(0, Math.floor(camera.x / TILE));
     const y0 = Math.max(0, Math.floor(camera.y / TILE));
-    const x1 = Math.min(game.world.width - 1, Math.ceil((camera.x + VIEW.width) / TILE));
-    const y1 = Math.min(game.world.height - 1, Math.ceil((camera.y + VIEW.height) / TILE));
+    const x1 = Math.min(world.width - 1, Math.ceil((camera.x + VIEW.width) / TILE));
+    const y1 = Math.min(world.height - 1, Math.ceil((camera.y + VIEW.height) / TILE));
+
+    // Air inside the mesa is cave dark, and every water cell sits on deep water, so a dry chamber and
+    // a flooded one never look alike.
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        const wet = sea.mask(x, y) === 1;
+        const open = !world.solid(x, y) && y > world.rimAt(x);
+        if (!wet && !open) continue;
+        const sx = Math.round(x * TILE - camera.x);
+        const sy = Math.round(y * TILE - camera.y);
+        g.fillStyle = wet ? (y - sea.row > 9 ? '#07202f' : '#0b2f40') : PALETTE.ink;
+        g.fillRect(sx, sy, TILE, TILE);
+        if (!wet) {
+          // A hollow reads as space: shadow at the ceiling, a little light on the floor, dust between.
+          g.fillStyle = '#0c1524';
+          g.fillRect(sx, sy, TILE, TILE);
+          if (world.solid(x, y - 1)) {
+            g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            g.fillRect(sx, sy, TILE, 9);
+            g.fillStyle = 'rgba(168, 194, 224, 0.16)';
+            g.fillRect(sx, sy, TILE, 2);
+          }
+          if (world.solid(x, y + 1)) {
+            g.fillStyle = 'rgba(150, 178, 210, 0.10)';
+            g.fillRect(sx, sy + TILE - 4, TILE, 4);
+          }
+          if (world.solid(x - 1, y)) {
+            g.fillStyle = 'rgba(168, 194, 224, 0.07)';
+            g.fillRect(sx, sy, 2, TILE);
+          }
+          if (world.solid(x + 1, y)) {
+            g.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            g.fillRect(sx + TILE - 3, sy, 3, TILE);
+          }
+          if (cellNoise(x, y, 9) > 0.4) {
+            g.fillStyle = 'rgba(196, 214, 235, 0.10)';
+            g.fillRect(sx + 4 + cellNoise(x, y, 13) * 22, sy + 6 + cellNoise(x, y, 17) * 20, 2, 2);
+          }
+        }
+      }
+    }
+
     for (let y = y0; y <= y1; y += 1) {
       for (let x = x0; x <= x1; x += 1) {
         if (!sea.mask(x, y)) continue;
@@ -253,11 +287,11 @@ export function createRenderer(canvas) {
         const t = Math.min(1, depth / 16);
         const sx = Math.round(x * TILE - camera.x);
         const sy = Math.round(y * TILE - camera.y);
-        g.fillStyle = `rgba(${Math.round(47 - 40 * t)}, ${Math.round(143 - 100 * t)}, ${Math.round(157 - 96 * t)}, 0.55)`;
+        g.fillStyle = `rgba(${Math.round(47 - 38 * t)}, ${Math.round(143 - 96 * t)}, ${Math.round(157 - 92 * t)}, ${0.66 - 0.18 * t})`;
         g.fillRect(sx, sy, TILE, TILE);
         const shimmer = Math.sin(time * 1.4 + x * 0.7 + y * 0.9) * 0.5 + 0.5;
         if (cellNoise(x, y, 3) > 0.72) {
-          g.globalAlpha = 0.10 * shimmer;
+          g.globalAlpha = 0.12 * shimmer;
           g.fillStyle = PALETTE.seaFoam;
           g.fillRect(sx + 2, sy + 6 + shimmer * 12, TILE - 8, 2);
           g.globalAlpha = 1;
@@ -269,7 +303,7 @@ export function createRenderer(canvas) {
     for (let x = x0; x <= x1; x += 1) {
       let top = -1;
       const start = Math.max(0, Math.floor(sea.row) - 1);
-      for (let y = start; y <= start + 4 && y < game.world.height; y += 1) {
+      for (let y = start; y <= start + 4 && y < world.height; y += 1) {
         if (sea.mask(x, y)) {
           top = y;
           break;
@@ -394,12 +428,13 @@ export function createRenderer(canvas) {
     // Lantern light first, so the body sits inside its own glow.
     const lx = px + w / 2 + facing * 15;
     const ly = py + h * 0.58;
-    const glow = g.createRadialGradient(lx, ly, 3, lx, ly, 120);
-    glow.addColorStop(0, 'rgba(255, 214, 156, 0.5)');
-    glow.addColorStop(0.35, 'rgba(255, 186, 120, 0.16)');
-    glow.addColorStop(1, 'rgba(255, 186, 120, 0)');
+    const glow = g.createRadialGradient(lx, ly, 3, lx, ly, 160);
+    glow.addColorStop(0, 'rgba(255, 214, 156, 0.55)');
+    glow.addColorStop(0.3, 'rgba(255, 190, 126, 0.2)');
+    glow.addColorStop(0.7, 'rgba(255, 176, 112, 0.06)');
+    glow.addColorStop(1, 'rgba(255, 176, 112, 0)');
     g.fillStyle = glow;
-    g.fillRect(lx - 130, ly - 130, 260, 260);
+    g.fillRect(lx - 170, ly - 170, 340, 340);
 
     g.save();
     g.translate(px + w / 2, py + bob);
@@ -572,7 +607,7 @@ export function createRenderer(canvas) {
     const filled = Math.ceil(ratio * count);
     const w = 22;
     const left = VIEW.width / 2 - (count * (w + 6)) / 2;
-    const y = VIEW.height - 118;
+    const y = VIEW.height - 150;
     text('BREATH', left - 14, y + 15, 13, ratio < 0.3 ? PALETTE.danger : PALETTE.seaFoam, 'right', SANS, '700');
     for (let i = 0; i < count; i += 1) {
       g.beginPath();
@@ -591,7 +626,7 @@ export function createRenderer(canvas) {
   function drawCompass(game, time) {
     const nearest = game.nearestShard();
     const x = VIEW.width - 78;
-    const y = 96;
+    const y = 152;
     panel(x - 56, y - 56, 112, 112, 0.72);
     text('NEAREST', x, y - 33, 10, 'rgba(244,236,220,0.6)', 'center', SANS, '700');
     if (nearest === null) {
@@ -614,6 +649,7 @@ export function createRenderer(canvas) {
     g.restore();
     const vertical = nearest.dy > 1 ? 'below' : nearest.dy < -1 ? 'above' : 'level';
     text(`${Math.round(nearest.dist)} cells ${vertical}`, x, y + 22, 11, 'rgba(244,236,220,0.85)', 'center', SANS, '600');
+    text('TIDEGLASS', x, y + 36, 9, 'rgba(244,236,220,0.42)', 'center', SANS, '700');
   }
 
   function drawHud(game, time, best) {
@@ -645,7 +681,8 @@ export function createRenderer(canvas) {
     g.fillStyle = warn ? PALETTE.danger : PALETTE.seaLight;
     g.fillRect(cx - 128, 54, barW * frac, 6);
     const above = WORLD.rimRow - game.sea.row;
-    const tideLine = above >= 0 ? `sea is ${Math.ceil(above)} rows above the mesa rim` : `sea is ${Math.ceil(-above)} rows below the mesa rim`;
+    const rows = Math.abs(Math.ceil(above));
+    const tideLine = above >= 0 ? `sea is ${rows} ${rows === 1 ? 'row' : 'rows'} above the mesa rim` : `sea is ${rows} ${rows === 1 ? 'row' : 'rows'} below the mesa rim`;
     text(tideLine, cx, 82, 13, above >= 0 ? PALETTE.danger : 'rgba(244,236,220,0.8)', 'center', SANS, '600');
     if (run.lampLit) text('CLIMB BACK TO THE LAMP', cx, 122, 17, PALETTE.lamp, 'center', SANS, '700');
 
@@ -659,9 +696,13 @@ export function createRenderer(canvas) {
 
     if (run.message) {
       const alpha = Math.min(1, run.messageTime * 2);
+      g.save();
+      g.font = `700 24px ${SANS}`;
+      const width = g.measureText(run.message).width + 44;
+      panel(cx - width / 2, 130, width, 40, 0.62 * alpha);
       g.globalAlpha = alpha;
       text(run.message, cx, 158, 24, PALETTE.paper, 'center', SANS, '700');
-      g.globalAlpha = 1;
+      g.restore();
     }
     if (warn && run.mode === MODE_PLAY) {
       g.globalAlpha = 0.35 + 0.25 * Math.sin(time * 8);
@@ -726,7 +767,7 @@ export function createRenderer(canvas) {
         g.quadraticCurveTo(x - 62, 462, x - 54, 450);
         g.fill();
       }
-      text(tip.head, x - 36, 468, 13, PALETTE.paper, 'left', SANS, '700');
+      text(tip.head, x - 28, 468, 13, PALETTE.paper, 'left', SANS, '700');
       tip.body.split('\n').forEach((line, li) => text(line, x - 76, 490 + li * 17, 12, 'rgba(244,236,220,0.7)', 'left'));
     });
 

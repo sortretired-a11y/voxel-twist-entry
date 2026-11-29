@@ -291,6 +291,7 @@ export function createGame(random) {
   }
 
   reset();
+  run.mode = MODE_TITLE; // the mesa is ready behind the title card; play begins on the first press
   return {
     world,
     sea,

@@ -124,8 +124,8 @@ export function createWorld(random) {
     // Natural caves, hollows the climber can wander into (and the sea can find).
     for (let cave = 0; cave < 7; cave += 1) {
       const cx = 16 + Math.floor(random() * (w - 34));
-      const cy = rimAt(cx) + 6 + Math.floor(random() * 14);
-      carveCave(cx, cy, 2 + Math.floor(random() * 3), 1 + Math.floor(random() * 2));
+      const cy = rimAt(cx) + 7 + Math.floor(random() * 13);
+      carveCave(cx, cy, 3 + Math.floor(random() * 2), 2 + Math.floor(random() * 2));
     }
 
     // Two sea caves: open to the water at the edges, with chimneys that the tide climbs first.
@@ -134,24 +134,44 @@ export function createWorld(random) {
     carveChimney(24, 46, 38);
     carveChimney(86, 46, 39);
 
-    // The Tideglass, buried at working depth and spread across the mesa.
+    // The Tideglass, buried at working depth and spread across the mesa. A shard always sits in
+    // rock with rock above and below it, so it reads as embedded, and eight are always placed.
     const lanes = [0.15, 0.26, 0.35, 0.43, 0.58, 0.66, 0.78, 0.9];
+    const placeShardAt = (x, y) => {
+      cells[index(x, y)] = SHARD;
+      state.shards.push({ x, y });
+    };
     for (let i = 0; i < lanes.length; i += 1) {
-      const x = Math.max(14, Math.min(w - 15, Math.round(lanes[i] * w + (random() - 0.5) * 6)));
-      const depth = 4 + Math.floor(random() * 7) + (i % 3 === 0 ? 5 : 0);
-      const y = Math.max(rimAt(x) + 2, Math.min(h - 6, rimAt(x) + depth));
-      let spot = -1;
-      for (let dy = 0; dy < 6 && spot < 0; dy += 1) {
-        for (const yy of [y + dy, y - dy]) {
-          if (inside(x, yy) && BLOCKS[get(x, yy)].solid && get(x, yy) !== BEDROCK) {
-            spot = yy;
+      const baseX = Math.max(15, Math.min(w - 16, Math.round(lanes[i] * w + (random() - 0.5) * 6)));
+      const wanted = rimAt(baseX) + 4 + Math.floor(random() * 7) + (i % 3 === 0 ? 4 : 0);
+      let spot = null;
+      for (let spread = 0; spread < 9 && spot === null; spread += 1) {
+        for (const x of spread === 0 ? [baseX] : [baseX + spread, baseX - spread]) {
+          if (x < 15 || x > w - 16) continue;
+          const from = Math.max(rimAt(x) + 2, Math.min(wanted, WORLD.seaRow + 2));
+          for (let y = from; y < h - 2 && y <= WORLD.seaRow + 2; y += 1) {
+            const id = get(x, y);
+            if (!BLOCKS[id].solid || id === BEDROCK || id === LAMP || id === SHARD) continue;
+            if (!solid(x, y - 1) || !solid(x, y + 1)) continue;
+            spot = { x, y };
+            break;
+          }
+          if (spot !== null) break;
+        }
+      }
+      if (spot === null) {
+        // A cave-mazed column: fall back to the first embedded rock right of the spire.
+        for (let x = WORLD.spireX + 7; x < w - 16 && spot === null; x += 1) {
+          for (let y = rimAt(x) + 3; y < h - 2 && y <= WORLD.seaRow + 2; y += 1) {
+            if (!BLOCKS[get(x, y)].solid || get(x, y) === BEDROCK) continue;
+            if (!solid(x, y - 1) || !solid(x, y + 1)) continue;
+            spot = { x, y };
             break;
           }
         }
       }
-      if (spot < 0) continue;
-      cells[index(x, spot)] = SHARD;
-      state.shards.push({ x, y: spot });
+      if (spot === null) continue;
+      placeShardAt(spot.x, spot.y);
     }
 
     // The Lamp waits on the spire's cap, beside the climber's start.

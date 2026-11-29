@@ -17,7 +17,7 @@ export const WORLD = {
   rimRow: 34,
   spireX: 56,
   spireTop: 21,
-  seaRow: 46,
+  seaRow: 50,
   floorRow: 75,
 };
 
@@ -27,10 +27,10 @@ export const SHARD_SCORE = 100;
 
 /** The tide: a row every `firstRise` seconds, quickening a little with each swell. */
 export const TIDE = {
-  firstRise: 7,
-  quickenPerRise: 0.22,
-  fastestRise: 3.4,
-  warnAt: 2.6,
+  firstRise: 8,
+  quickenPerRise: 0.16,
+  fastestRise: 4,
+  warnAt: 3,
 };
 
 export const PLAYER = {

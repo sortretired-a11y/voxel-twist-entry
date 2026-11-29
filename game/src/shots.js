@@ -40,15 +40,15 @@ function stageStart(game) {
 function stagePlay(game) {
   const { world, sea, player, run } = game;
   run.mode = MODE_PLAY;
-  sea.state.row = 33;
-  sea.state.rises = 13;
-  sea.state.timer = 3.1;
+  sea.state.row = 30;
+  sea.state.rises = 16;
+  sea.state.timer = 2.1;
   sea.flood();
 
   const top = world.rimAt(61);
   carve(world, 61, 61, top, top + 11);
   carve(world, 58, 66, top + 6, top + 11);
-  put(world, 61, top, CHALK); // the plug that keeps the shaft dry
+  put(world, 61, top, PEAT); // the plug that keeps the shaft dry
   // A stair the climber built in the chamber.
   for (let i = 0; i < 3; i += 1) put(world, 59 + i, top + 11 - i, i % 2 === 0 ? PEAT : CHALK);
   put(world, 65, top + 7, BASALT);
@@ -64,8 +64,9 @@ function stagePlay(game) {
     placed: 19,
     message: 'Sealed shaft holds',
     messageTime: 3,
+    tideWarning: true,
   });
-  game.centerOn(61, top + 5);
+  game.centerOn(61, top + 4);
   return { best: 1240, mouse: { x: MID_X + 26, y: MID_Y - 40, inside: true } };
 }
 
@@ -76,7 +77,10 @@ function stageBuild(game) {
   carve(world, 26, 43, 43, 50);
   carve(world, 0, 26, 45, 46);
   // A chalk wall with a salt panel: the salt is already wet and visibly giving way.
-  for (let y = 43; y <= 50; y += 1) put(world, 37, y, y >= 47 && y <= 49 ? SALT : CHALK);
+  for (let y = 43; y <= 50; y += 1) put(world, 37, y, y >= 46 ? SALT : CHALK);
+  // Keep the untouched rock behind the camera's subject: a natural pocket here only distracts.
+  carve(world, 44, 53, 51, 57);
+  for (let y = 51; y <= 57; y += 1) for (let x = 44; x <= 53; x += 1) put(world, x, y, BASALT);
   // What the climber built in the dry room: a stair and a buttress.
   put(world, 41, 50, PEAT);
   put(world, 42, 49, PEAT);
@@ -87,7 +91,7 @@ function stageBuild(game) {
   sea.state.rises = 17;
   sea.state.timer = 4.4;
   sea.flood();
-  for (let y = 47; y <= 49; y += 1) world.state.saltTimers.set(y * world.width + 37, 1.65);
+  for (let y = 46; y <= 50; y += 1) world.state.saltTimers.set(y * world.width + 37, 1.7);
   placeShard(world, 34, 50);
   player.spawn(39, 51);
   Object.assign(run, {
@@ -131,11 +135,11 @@ function stageLost(game) {
   return { best: 1240, mouse: { x: MID_X, y: MID_Y, inside: false } };
 }
 
-/** Stage `name` (start, play, build or lost; anything else is start); returns the best score and aim. */
+/** Stage `name` (start, play, build, end/lost; anything else is start); returns best score and aim. */
 export function stageShot(name, game) {
   game.reset();
   if (name === 'play') return stagePlay(game);
   if (name === 'build') return stageBuild(game);
-  if (name === 'lost') return stageLost(game);
+  if (name === 'lost' || name === 'end') return stageLost(game);
   return stageStart(game);
 }
